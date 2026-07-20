@@ -1,4 +1,4 @@
-"""SQLite state management for tracking processed messages."""
+"""SQLite state management for tracking processed messages and runs."""
 
 import uuid
 from datetime import datetime
@@ -12,23 +12,17 @@ logger = structlog.get_logger(__name__)
 
 
 class StateManager:
-    """Manages application state using SQLite."""
+    """Manages application state (runs, processed messages) using SQLite."""
 
     def __init__(self, db_path: Path):
-        """
-        Initialize state manager.
-
-        Args:
-            db_path: Path to SQLite database file
-        """
         self.db_path = Path(db_path).expanduser()
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.current_run_id: Optional[str] = None
 
     async def initialize(self) -> None:
-        """Initialize database schema."""
+        """Create the database schema if it does not exist."""
         async with aiosqlite.connect(self.db_path, timeout=30.0) as db:
-            # Enable WAL mode for better concurrency and to avoid database locks
+            # WAL mode + busy timeout avoid "database is locked" under concurrency.
             await db.execute("PRAGMA journal_mode=WAL")
             await db.execute("PRAGMA busy_timeout=30000")
             await db.execute(
@@ -46,7 +40,6 @@ class StateManager:
                 )
                 """
             )
-
             await db.execute(
                 """
                 CREATE TABLE IF NOT EXISTS processed_messages (
@@ -60,28 +53,17 @@ class StateManager:
                 )
                 """
             )
-
             await db.execute(
-                """
-                CREATE INDEX IF NOT EXISTS idx_processed_messages_run
-                ON processed_messages(run_id)
-                """
+                "CREATE INDEX IF NOT EXISTS idx_processed_messages_run "
+                "ON processed_messages(run_id)"
             )
-
             await db.execute(
-                """
-                CREATE INDEX IF NOT EXISTS idx_processed_messages_subscription
-                ON processed_messages(subscription_id)
-                """
+                "CREATE INDEX IF NOT EXISTS idx_processed_messages_subscription "
+                "ON processed_messages(subscription_id)"
             )
-
             await db.execute(
-                """
-                CREATE INDEX IF NOT EXISTS idx_runs_subscription
-                ON runs(subscription_id)
-                """
+                "CREATE INDEX IF NOT EXISTS idx_runs_subscription ON runs(subscription_id)"
             )
-
             await db.execute(
                 """
                 CREATE TABLE IF NOT EXISTS channel_cache (
@@ -93,7 +75,6 @@ class StateManager:
                 )
                 """
             )
-
             await db.commit()
             logger.info("State database initialized")
 
@@ -103,30 +84,19 @@ class StateManager:
         period_end: datetime,
         subscription_id: Optional[str] = None,
     ) -> str:
-        """
-        Start a new run.
-
-        Args:
-            period_start: Start of time period
-            period_end: End of time period
-            subscription_id: Optional subscription ID for per-subscription tracking
-
-        Returns:
-            Run ID
-        """
+        """Record a new run and return its ID."""
         run_id = str(uuid.uuid4())
         self.current_run_id = run_id
-
         async with aiosqlite.connect(self.db_path, timeout=30.0) as db:
             await db.execute(
                 """
-                INSERT INTO runs (run_id, subscription_id, started_at, status, period_start, period_end)
+                INSERT INTO runs
+                    (run_id, subscription_id, started_at, status, period_start, period_end)
                 VALUES (?, ?, ?, ?, ?, ?)
                 """,
                 (run_id, subscription_id, datetime.now(), "running", period_start, period_end),
             )
             await db.commit()
-
         logger.info("Started run", run_id=run_id, subscription_id=subscription_id)
         return run_id
 
@@ -136,16 +106,8 @@ class StateManager:
         messages_processed: int,
         error_message: Optional[str] = None,
     ) -> None:
-        """
-        Mark a run as completed.
-
-        Args:
-            run_id: Run ID
-            messages_processed: Number of messages processed
-            error_message: Optional error message if run failed
-        """
+        """Mark a run completed (or failed)."""
         status = "failed" if error_message else "completed"
-
         async with aiosqlite.connect(self.db_path, timeout=30.0) as db:
             await db.execute(
                 """
@@ -156,80 +118,50 @@ class StateManager:
                 (datetime.now(), status, messages_processed, error_message, run_id),
             )
             await db.commit()
-
         logger.info("Run completed", run_id=run_id, status=status)
 
     async def get_last_successful_run(
         self, subscription_id: Optional[str] = None
     ) -> Optional[tuple[datetime, datetime]]:
-        """
-        Get the time period of the last successful run.
-
-        Args:
-            subscription_id: Optional subscription ID to filter by
-
-        Returns:
-            Tuple of (period_start, period_end) or None
-        """
+        """Return the (period_start, period_end) of the last completed run."""
         async with aiosqlite.connect(self.db_path, timeout=30.0) as db:
             if subscription_id:
-                query = """
-                    SELECT period_start, period_end
-                    FROM runs
-                    WHERE status = 'completed' AND subscription_id = ?
-                    ORDER BY completed_at DESC
-                    LIMIT 1
-                """
-                params = (subscription_id,)
+                query = (
+                    "SELECT period_start, period_end FROM runs "
+                    "WHERE status = 'completed' AND subscription_id = ? "
+                    "ORDER BY completed_at DESC LIMIT 1"
+                )
+                params: tuple = (subscription_id,)
             else:
-                query = """
-                    SELECT period_start, period_end
-                    FROM runs
-                    WHERE status = 'completed'
-                    ORDER BY completed_at DESC
-                    LIMIT 1
-                """
+                query = (
+                    "SELECT period_start, period_end FROM runs "
+                    "WHERE status = 'completed' ORDER BY completed_at DESC LIMIT 1"
+                )
                 params = ()
-
             async with db.execute(query, params) as cursor:
                 row = await cursor.fetchone()
                 if row:
-                    return (
-                        datetime.fromisoformat(row[0]),
-                        datetime.fromisoformat(row[1]),
-                    )
+                    return datetime.fromisoformat(row[0]), datetime.fromisoformat(row[1])
         return None
 
     async def get_processed_message_ids(
         self, subscription_id: Optional[str] = None
     ) -> set[tuple[int, int]]:
-        """
-        Get set of all processed message IDs.
-
-        Args:
-            subscription_id: Optional subscription ID to filter by
-
-        Returns:
-            Set of (channel_id, message_id) tuples
-        """
+        """Return the set of (channel_id, message_id) already processed."""
         processed_ids: set[tuple[int, int]] = set()
-
         async with aiosqlite.connect(self.db_path, timeout=30.0) as db:
             if subscription_id:
-                query = """
-                    SELECT channel_id, message_id
-                    FROM processed_messages
-                    WHERE subscription_id = ?
-                """
-                params = (subscription_id,)
+                query = (
+                    "SELECT channel_id, message_id FROM processed_messages "
+                    "WHERE subscription_id = ?"
+                )
+                params: tuple = (subscription_id,)
             else:
                 query = "SELECT channel_id, message_id FROM processed_messages"
                 params = ()
-
             async with db.execute(query, params) as cursor:
                 async for row in cursor:
                     processed_ids.add((row[0], row[1]))
-
         return processed_ids
 
     async def mark_messages_processed(
@@ -238,25 +170,17 @@ class StateManager:
         message_ids: list[tuple[int, int]],
         subscription_id: Optional[str] = None,
     ) -> None:
-        """
-        Mark messages as processed.
-
-        Args:
-            run_id: Run ID
-            message_ids: List of (channel_id, message_id) tuples
-            subscription_id: Optional subscription ID for per-subscription tracking
-        """
+        """Record messages as processed for a run."""
         async with aiosqlite.connect(self.db_path, timeout=30.0) as db:
             await db.executemany(
                 """
                 INSERT OR REPLACE INTO processed_messages
-                (channel_id, message_id, subscription_id, processed_at, run_id)
+                    (channel_id, message_id, subscription_id, processed_at, run_id)
                 VALUES (?, ?, ?, ?, ?)
                 """,
                 [(cid, mid, subscription_id, datetime.now(), run_id) for cid, mid in message_ids],
             )
             await db.commit()
-
         logger.debug(
             "Marked messages as processed", count=len(message_ids), subscription_id=subscription_id
         )

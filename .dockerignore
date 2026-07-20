@@ -1,0 +1,46 @@
+# VCS / IDE
+.git
+.gitignore
+.github
+.idea
+.vscode
+.claude
+
+# Python caches / build artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.eggs/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Secrets / local state (never bake these into the image)
+config.yaml
+config.*.yaml
+*.local.yaml
+.env
+*.session
+*.session-journal
+state.db
+state.db-journal
+editions/
+*.log
+
+# Docs / dev-only files not needed at runtime
+tests/
+AGENTSPEC.md
+CHANGELOG.md
+QUICKSTART.md
+Dockerfile
+.dockerignore
+docker-compose.yml

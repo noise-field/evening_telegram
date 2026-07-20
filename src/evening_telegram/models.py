@@ -1,9 +1,11 @@
-"""Core data models for The Evening Telegram."""
+"""Core data models and LLM response schemas for The Evening Telegram."""
 
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 from typing import Optional
+
+from pydantic import BaseModel, Field
 
 
 class ArticleType(Enum):
@@ -134,3 +136,67 @@ class Newspaper:
     def total_articles(self) -> int:
         """Total number of articles across all sections."""
         return sum(len(s.articles) for s in self.sections)
+
+
+# ---------------------------------------------------------------------------
+# LLM response schemas (validated output of each LLM call)
+# ---------------------------------------------------------------------------
+
+
+class TopicSchema(BaseModel):
+    """A single topic/cluster in the clustering response."""
+
+    topic_id: str = Field(description="Unique identifier for this topic")
+    summary: str = Field(description="Brief description of this topic/story")
+    message_ids: list[int] = Field(
+        description="List of message IDs (1-indexed) belonging to this topic"
+    )
+    article_type: str = Field(description="Type of article: HARD_NEWS, OPINION, BRIEF, or FEATURE")
+    section: str = Field(description="Newspaper section for this topic")
+
+
+class ClusteringResponse(BaseModel):
+    """Deduplication and clustering response."""
+
+    topics: list[TopicSchema] = Field(description="List of identified topics/clusters")
+
+
+class MergeInstruction(BaseModel):
+    """A single merge instruction."""
+
+    keep: str = Field(description="Cluster ID to keep")
+    merge_into_it: list[str] = Field(
+        description="List of cluster IDs to merge into the kept cluster"
+    )
+    combined_summary: str = Field(description="Updated summary for the merged topic")
+
+
+class MergeResponse(BaseModel):
+    """Cross-batch cluster merging response."""
+
+    merges: list[MergeInstruction] = Field(
+        description="List of merge instructions for clusters that should be combined"
+    )
+    unchanged: list[str] = Field(description="List of cluster IDs that should remain unchanged")
+
+
+class ArticleResponse(BaseModel):
+    """Article generation response."""
+
+    headline: str = Field(description="Article headline")
+    subheadline: str | None = Field(default=None, description="Article subheadline (optional)")
+    body: str = Field(description="HTML-formatted article body with [Source: X] citations")
+    stance_summary: str | None = Field(
+        default=None, description="One sentence summary of the perspective (for opinion pieces)"
+    )
+
+
+class ContentFilterResponse(BaseModel):
+    """Content filtering response."""
+
+    legitimate: list[int] = Field(
+        description="List of message IDs (1-indexed) that contain legitimate content"
+    )
+    trash: list[int] = Field(
+        description="List of message IDs (1-indexed) that are ads, greetings, or spam"
+    )

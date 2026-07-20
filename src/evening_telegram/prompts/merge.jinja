@@ -1,0 +1,27 @@
+You are an editor consolidating topic clusters from different batches.
+
+Below are topic summaries from separate processing batches. Because the batches were processed independently, the SAME story often appears as separate topics here. Your job is to find and merge those.
+
+Your task:
+1. Identify topics that describe the same underlying story or event and MERGE them into one.
+2. Return merge instructions.
+
+Rules:
+- When two summaries plausibly describe the same story, MERGE them. These summaries come from different batches, so the same event will be worded differently—do not keep topics apart just because the wording differs. Under-merging (leaving duplicates unmerged) is a worse error than over-merging.
+- ACCOUNT FOR EVERY TOPIC ID. Each id listed above must appear EXACTLY ONCE in your response: either as a "keep" id, inside a "merge_into_it" list, or in "unchanged". Never drop an id. Never list an id in more than one place.
+- A merged group has exactly one "keep" id; all its duplicates go in that group's "merge_into_it".
+- If a topic has no duplicate in another batch, put it in "unchanged".
+
+Example: batch1_topic_3 "Central bank raises rates" and batch2_topic_1 "Regulator lifts benchmark to curb inflation" are the same story → one merge with keep=batch1_topic_3, merge_into_it=[batch2_topic_1].
+
+Respond in JSON format:
+{
+  "merges": [
+    {
+      "keep": "batch1_topic_3",
+      "merge_into_it": ["batch2_topic_1", "batch3_topic_5"],
+      "combined_summary": "Updated summary for merged topic"
+    }
+  ],
+  "unchanged": ["batch1_topic_1", "batch2_topic_2", ...]
+}
