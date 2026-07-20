@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="{{ language }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ newspaper.title }} - {{ newspaper.edition_date.strftime('%B %d, %Y') }}</title>
+    <style>
+        :root {
+            --red: #e3120b;
+            --font-headline: Georgia, "Times New Roman", "Times", serif;
+            --font-body: Georgia, "Times New Roman", "Times", serif;
+            --font-ui: "Helvetica Neue", Helvetica, Arial, sans-serif;
+
+            --color-text: #121212;
+            --color-text-secondary: #595959;
+            --color-border: #d9d9d9;
+            --color-background: #fbf9f4;
+            --color-background-alt: #f2efe6;
+
+            --measure: 680px;
+        }
+
+        [data-theme="dark"] {
+            --color-text: #e6e6e6;
+            --color-text-secondary: #9a9a9a;
+            --color-border: #333;
+            --color-background: #121212;
+            --color-background-alt: #1c1c1c;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: var(--font-body);
+            color: var(--color-text);
+            background: var(--color-background);
+            margin: 0;
+            padding: 0;
+            line-height: 1.55;
+            transition: background-color 0.3s ease, color 0.3s ease;
+        }
+
+        /* Masthead: white nameplate on Economist red */
+        .masthead {
+            background: var(--red);
+            padding: 1.5rem 1rem;
+            position: relative;
+        }
+
+        .masthead-content {
+            max-width: var(--measure);
+            margin: 0 auto;
+        }
+
+        .newspaper-name {
+            font-family: var(--font-headline);
+            font-weight: 700;
+            font-size: 2.6rem;
+            line-height: 1;
+            color: #fff;
+            margin: 0;
+            letter-spacing: -0.01em;
+        }
+
+        .tagline {
+            font-family: var(--font-ui);
+            font-size: 0.8rem;
+            color: rgba(255, 255, 255, 0.85);
+            margin: 0.4rem 0 0 0;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+        }
+
+        .dark-mode-toggle {
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+            background: transparent;
+            border: 1px solid rgba(255, 255, 255, 0.6);
+            color: #fff;
+            border-radius: 2px;
+            padding: 0.35rem 0.7rem;
+            cursor: pointer;
+            font-family: var(--font-ui);
+            font-size: 0.75rem;
+            letter-spacing: 0.04em;
+        }
+        .dark-mode-toggle:hover { background: rgba(255, 255, 255, 0.15); }
+
+        .edition-info {
+            max-width: var(--measure);
+            margin: 0 auto;
+            padding: 0.75rem 1rem;
+            border-bottom: 1px solid var(--color-border);
+            font-family: var(--font-ui);
+            font-size: 0.78rem;
+            color: var(--color-text-secondary);
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 0.5rem;
+        }
+
+        .content {
+            max-width: var(--measure);
+            margin: 0 auto;
+            padding: 2rem 1rem 0;
+        }
+
+        .newspaper-section { margin-bottom: 3rem; }
+
+        /* Section header: small red rule + uppercase label */
+        .section-header {
+            font-family: var(--font-ui);
+            font-size: 0.82rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: var(--red);
+            border-top: 2px solid var(--red);
+            padding-top: 0.4rem;
+            margin: 0 0 1.5rem 0;
+        }
+
+        .article {
+            padding-bottom: 1.75rem;
+            margin-bottom: 1.75rem;
+            border-bottom: 1px solid var(--color-border);
+        }
+        .article:last-child { border-bottom: none; }
+
+        .headline {
+            font-family: var(--font-headline);
+            font-weight: 700;
+            font-size: 1.5rem;
+            line-height: 1.2;
+            margin: 0 0 0.35rem 0;
+        }
+        /* Lead article in each section is larger */
+        .article:first-child .headline { font-size: 2rem; }
+
+        .subheadline {
+            font-family: var(--font-headline);
+            font-style: italic;
+            font-weight: 400;
+            font-size: 1.05rem;
+            color: var(--color-text-secondary);
+            margin: 0 0 0.75rem 0;
+            line-height: 1.35;
+        }
+
+        .article-meta {
+            font-family: var(--font-ui);
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--color-text-secondary);
+            margin-bottom: 0.9rem;
+        }
+
+        .article-body {
+            font-size: 1.05rem;
+            line-height: 1.65;
+            text-align: justify;
+            hyphens: auto;
+        }
+        .article-body p { margin: 0 0 1rem 0; }
+        /* Drop cap on the lead article of each section */
+        .article:first-child .article-body > p:first-of-type::first-letter {
+            font-size: 3.1rem;
+            line-height: 0.8;
+            float: left;
+            padding: 0.1rem 0.6rem 0 0;
+            font-weight: 700;
+        }
+
+        .article-body a { color: var(--red); text-decoration: none; }
+        .article-body a:hover { text-decoration: underline; }
+
+        .article-opinion .article-meta::before {
+            content: "Opinion · ";
+            color: var(--red);
+            font-weight: 700;
+        }
+        .article-brief .headline { font-size: 1.15rem; }
+        .article-brief .article-body { font-size: 0.98rem; text-align: left; }
+
+        .article-footer { margin-top: 0.9rem; }
+        .source-details {
+            font-family: var(--font-ui);
+            font-size: 0.78rem;
+            color: var(--color-text-secondary);
+        }
+        .source-details summary { cursor: pointer; color: var(--red); user-select: none; }
+        .source-details summary:hover { text-decoration: underline; }
+        .source-list { list-style: none; padding: 0.5rem 0 0 0; margin: 0; }
+        .source-list li { margin: 0.25rem 0; }
+        .source-list a { color: var(--red); text-decoration: none; }
+        .source-list a:hover { text-decoration: underline; }
+        .source-list time { color: var(--color-text-secondary); margin-left: 0.4rem; }
+        .forward-note { font-style: italic; }
+
+        .newspaper-footer {
+            background: var(--color-background-alt);
+            border-top: 3px solid var(--red);
+            padding: 2rem 1rem;
+            margin-top: 2rem;
+        }
+        .newspaper-footer > * { max-width: var(--measure); margin: 0 auto; }
+        .generation-info {
+            font-family: var(--font-ui);
+            font-size: 0.78rem;
+            color: var(--color-text-secondary);
+        }
+        .generation-info p { margin: 0.4rem 0; }
+        .token-usage { font-family: monospace; font-size: 0.74rem; }
+        .channel-list {
+            font-family: var(--font-ui);
+            font-size: 0.78rem;
+            color: var(--color-text-secondary);
+            margin-top: 1rem;
+        }
+        .channel-list summary { cursor: pointer; user-select: none; }
+        .channel-list ul { list-style: none; padding: 0.5rem 0; margin: 0; }
+        .channel-list li { margin: 0.2rem 0; }
+
+        @media (max-width: 700px) {
+            .newspaper-name { font-size: 2rem; }
+            .article:first-child .headline { font-size: 1.6rem; }
+            .article-body { text-align: left; }
+        }
+    </style>
+</head>
+<body>
+    <header class="masthead">
+        <button class="dark-mode-toggle" id="darkModeToggle" aria-label="Toggle dark mode">
+            <span id="themeLabel">Dark</span>
+        </button>
+        <div class="masthead-content">
+            <h1 class="newspaper-name">{{ newspaper.title }}</h1>
+            <p class="tagline">{{ newspaper.tagline }}</p>
+        </div>
+    </header>
+
+    <div class="edition-info">
+        <time datetime="{{ newspaper.edition_date.isoformat() }}">
+            {{ newspaper.edition_date.strftime('%A, %B %d, %Y') }}
+        </time>
+        <span class="period">
+            {{ newspaper.period_start|to_tz|strftime('%b %d, %H:%M') }} – {{ newspaper.period_end|to_tz|strftime('%b %d, %Y %H:%M') }}
+        </span>
+    </div>
+
+    <main class="content">
+        {% for section in newspaper.sections %}
+        <section id="section-{{ section.name|lower|replace(' ', '-') }}" class="newspaper-section">
+            <h2 class="section-header">{{ section.name }}</h2>
+
+            {% for article in section.articles %}
+            <article class="article article-{{ article.article_type.value|replace('_', '-') }}">
+                <header class="article-header">
+                    <h3 class="headline">{{ article.headline }}</h3>
+                    {% if article.subheadline %}
+                    <p class="subheadline">{{ article.subheadline }}</p>
+                    {% endif %}
+                    <div class="article-meta">{{ article.source_channels|join(' · ') }}</div>
+                </header>
+
+                <div class="article-body">
+                    {{ article.body|safe }}
+                </div>
+
+                <footer class="article-footer">
+                    <details class="source-details">
+                        <summary>Sources ({{ article.all_sources|length }})</summary>
+                        <ul class="source-list">
+                            {% for source in article.all_sources %}
+                            <li>
+                                <a href="{{ source.telegram_link }}" target="_blank" rel="noopener">
+                                    {{ source.channel_title }}
+                                </a>
+                                <time>{{ source.timestamp|to_tz|strftime('%b %d, %H:%M') }}</time>
+                                {% if source.is_forward and source.forward_from_title %}
+                                <span class="forward-note">(via {{ source.forward_from_title }})</span>
+                                {% endif %}
+                            </li>
+                            {% endfor %}
+                        </ul>
+                    </details>
+                </footer>
+            </article>
+            {% endfor %}
+        </section>
+        {% endfor %}
+    </main>
+
+    <footer class="newspaper-footer">
+        <div class="generation-info">
+            <p>Generated by The Evening Telegram on {{ newspaper.edition_date.strftime('%B %d, %Y at %H:%M') }}</p>
+            <p class="stats">
+                {{ newspaper.total_messages_processed }} messages from {{ newspaper.total_channels }} channels
+                processed into {{ newspaper.total_articles }} articles.
+            </p>
+            <p class="token-usage">
+                LLM Usage: {{ newspaper.token_usage.total_tokens }} tokens
+                ({{ newspaper.token_usage.prompt_tokens }} prompt + {{ newspaper.token_usage.completion_tokens }} completion)
+                across {{ newspaper.token_usage.api_calls }} API calls.
+            </p>
+        </div>
+        <details class="channel-list">
+            <summary>Monitored Channels</summary>
+            <ul>
+                {% for channel in channels %}
+                <li>{{ channel.title }} ({{ channel.username }})</li>
+                {% endfor %}
+            </ul>
+        </details>
+    </footer>
+
+    <script>
+        (function () {
+            const toggle = document.getElementById('darkModeToggle');
+            const label = document.getElementById('themeLabel');
+            const html = document.documentElement;
+            const saved = localStorage.getItem('theme') || 'light';
+            if (saved === 'dark') {
+                html.setAttribute('data-theme', 'dark');
+                label.textContent = 'Light';
+            }
+            toggle.addEventListener('click', function () {
+                if (html.getAttribute('data-theme') === 'dark') {
+                    html.removeAttribute('data-theme');
+                    localStorage.setItem('theme', 'light');
+                    label.textContent = 'Dark';
+                } else {
+                    html.setAttribute('data-theme', 'dark');
+                    localStorage.setItem('theme', 'dark');
+                    label.textContent = 'Light';
+                }
+            });
+        })();
+    </script>
+</body>
+</html>

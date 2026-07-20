@@ -15,7 +15,8 @@
 #   - TELEGRAM_API_ID: Telegram MTProto API ID
 #   - TELEGRAM_API_HASH: Telegram MTProto API hash
 #   - TELEGRAM_BOT_TOKEN: Telegram bot token for sending messages
-#   - ANTHROPIC_API_KEY: LLM API key (Anthropic, OpenAI, etc.)
+#   - ANTHROPIC_API_KEY: LLM API key (Anthropic, OpenAI, DeepSeek, etc.)
+#   - EVENING_TELEGRAM_SMTP_PASSWORD: SMTP password for email delivery
 
 # =============================================================================
 # TELEGRAM AUTHENTICATION
@@ -40,6 +41,7 @@ llm:
   # Examples:
   #   - OpenAI: https://api.openai.com/v1
   #   - Anthropic: https://api.anthropic.com/v1/
+  #   - DeepSeek: https://api.deepseek.com/v1/
   #   - Ollama: http://localhost:11434/v1
   #   - Together.ai: https://api.together.xyz/v1
   #   - OpenRouter: https://openrouter.ai/api/v1
@@ -60,12 +62,23 @@ llm:
   # Request timeout in seconds
   timeout: 120
 
-  # Enable Structured Output mode (OpenAI API feature for gpt-4o and later)
-  # When enabled, uses the native structured output API with Pydantic schemas
-  # This provides guaranteed JSON schema compliance and better reliability
-  # Note: Only works with OpenAI models that support structured outputs
-  # For other models, leave this as false to use traditional JSON mode
-  structured_output: false
+  # What to send as `response_format`. One of:
+  #   "none"        - send nothing; rely on the prompt asking for JSON (default,
+  #                   works everywhere; use this for DeepSeek)
+  #   "json_object" - response_format {"type": "json_object"}
+  #   "json_schema" - send a JSON Schema (best structure; needs provider support)
+  #   "parse"       - OpenAI SDK native parse helper (OpenAI gpt-4o and later)
+  # Legacy booleans still work: false == "none", true == "parse".
+  structured_output: "none"
+
+  # Extra parameters forwarded verbatim to chat.completions.create.
+  # Use for any provider/model knob not covered above (top_p, penalties, seed,
+  # reasoning_effort, provider-specific fields). These override temperature/
+  # max_tokens set above. Leave empty ({} or omit) for defaults.
+  # params:
+  #   top_p: 0.9
+  #   frequency_penalty: 0.2
+  #   seed: 42
 
 # =============================================================================
 # SUBSCRIPTIONS
@@ -98,6 +111,10 @@ subscriptions:
       newspaper_name: "Politics & Finance Daily"
       tagline: "Your daily briefing on politics and markets"
       html_path: "~/evening-telegram/politics/%Y-%m-%d-%H%M.html"
+
+      # HTML template: a builtin name ("newspaper", "economist") or a path to
+      # your own .html file. Defaults to "newspaper".
+      template: "newspaper"
 
       save_html: true
       send_telegram: true
@@ -139,6 +156,7 @@ subscriptions:
       newspaper_name: "AI Weekly"
       tagline: "Your weekly AI and ML digest"
       html_path: "~/evening-telegram/ai-weekly/%Y-W%U.html"
+      template: "economist"  # Economist-style layout for this subscription
 
       save_html: true
       send_telegram: true

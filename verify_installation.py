@@ -16,9 +16,12 @@ def verify_installation():
         ("evening_telegram.config", "Configuration module"),
         ("evening_telegram.telegram", "Telegram module"),
         ("evening_telegram.llm", "LLM module"),
-        ("evening_telegram.processing", "Processing module"),
-        ("evening_telegram.output", "Output module"),
+        ("evening_telegram.prompts", "Prompt templates module"),
+        ("evening_telegram.pipeline", "Processing pipeline module"),
+        ("evening_telegram.delivery", "Delivery module"),
         ("evening_telegram.state", "State management module"),
+        ("evening_telegram.daemon", "Daemon module"),
+        ("evening_telegram.cli", "CLI module"),
         ("evening_telegram.models", "Data models"),
     ]
 
@@ -42,7 +45,6 @@ def verify_installation():
         ("jinja2", "HTML templating"),
         ("aiosmtplib", "Async SMTP"),
         ("aiosqlite", "Async SQLite"),
-        ("rich", "Terminal output"),
         ("dateutil", "Date parsing"),
         ("yaml", "YAML parsing"),
     ]

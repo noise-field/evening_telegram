@@ -1,0 +1,22 @@
+services:
+  evening-telegram:
+    build: .
+    image: evening-telegram:latest
+    container_name: evening-telegram
+    # `daemon` is the image default; kept explicit for clarity.
+    command: ["daemon"]
+    restart: unless-stopped
+    # Secrets referenced by config.yaml via the $VAR:default syntax.
+    # Set these in a sibling .env file (see .env.example).
+    environment:
+      TELEGRAM_API_ID: ${TELEGRAM_API_ID:-}
+      TELEGRAM_API_HASH: ${TELEGRAM_API_HASH:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      EVENING_TELEGRAM_SMTP_PASSWORD: ${EVENING_TELEGRAM_SMTP_PASSWORD:-}
+      TZ: ${TZ:-UTC}
+    volumes:
+      # Holds config.yaml, the SQLite state DB and the Telegram session file.
+      - ./data/config:/home/appuser/.config/evening-telegram
+      # Generated HTML editions.
+      - ./data/editions:/home/appuser/evening-telegram

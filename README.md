@@ -136,17 +136,24 @@ llm:
   temperature: 0.3
   max_tokens: 4096
   timeout: 120
-  structured_output: false  # Enable for OpenAI models with structured output support
+  structured_output: "none"  # "none" | "json_object" | "json_schema" | "parse"
+  # params:                    # forwarded verbatim to chat.completions.create
+  #   top_p: 0.9
 ```
 
-**Structured Output Support:**
-The `structured_output` option enables OpenAI's native Structured Output API, which guarantees JSON schema compliance using Pydantic models. This feature:
-- Provides more reliable JSON responses (no parsing errors)
-- Ensures strict adherence to expected response schemas
-- Works with OpenAI models that support structured outputs (gpt-4o and later)
-- Falls back to traditional JSON mode when disabled
+**Structured Output Modes:**
+The `structured_output` option selects what `response_format` is sent to the API:
 
-For non-OpenAI models or models without structured output support, keep this set to `false`.
+| Mode | `response_format` sent | Best for |
+|------|------------------------|----------|
+| `"none"` (default) | *(nothing)* — relies on the prompt asking for JSON | Any provider, incl. DeepSeek |
+| `"json_object"` | `{"type": "json_object"}` | Providers/models that support JSON mode |
+| `"json_schema"` | `{"type": "json_schema", ...}` (strict by default) | Providers that support schema-constrained decoding — best reliability |
+| `"parse"` | Pydantic model via the OpenAI SDK native parse helper | OpenAI `gpt-4o` and later |
+
+All modes validate the reply against the same Pydantic schemas. Legacy booleans still work (`false` == `"none"`, `true` == `"parse"`). For `"json_schema"`, set `json_schema_strict: false` if a provider rejects strict schemas (`additionalProperties: false` + all fields required).
+
+**Extra parameters:** Add a `params:` map under `llm:` to forward any provider/model knob (`top_p`, `frequency_penalty`, `seed`, `reasoning_effort`, …) verbatim to `chat.completions.create`; values there override `temperature`/`max_tokens`.
 
 #### Subscriptions (Multiple Supported)
 ```yaml
@@ -167,6 +174,7 @@ subscriptions:
       newspaper_name: "Politics & Finance Daily"
       tagline: "Your daily briefing on politics and markets"
       html_path: "~/evening-telegram/politics/%Y-%m-%d-%H%M.html"
+      template: "newspaper"  # "newspaper", "economist", or a path to your own .html
 
       save_html: true
       send_telegram: true
@@ -230,26 +238,11 @@ schedule:
 
 ### Structured Output Support
 
-The Evening Telegram supports OpenAI's Structured Output API for more reliable JSON responses. When enabled:
+See **[LLM Configuration](#llm-configuration-global-default)** above for the four `structured_output` modes (`none`, `json_object`, `json_schema`, `parse`). All modes validate responses against the same Pydantic schemas; pick `json_schema` for the most reliable structure on providers that support schema-constrained decoding, or leave the default `none` for maximum compatibility.
 
-- **Guaranteed Schema Compliance**: Responses are validated against Pydantic schemas, ensuring they always match the expected format
-- **No JSON Parsing Errors**: The API handles JSON formatting natively, eliminating common parsing issues
-- **Better Reliability**: Especially helpful for complex JSON structures like article generation and topic clustering
+### Output Templates
 
-To enable structured output, set `structured_output: true` in your LLM configuration:
-
-```yaml
-llm:
-  base_url: "https://api.openai.com/v1"
-  model: "gpt-4o"
-  structured_output: true  # Enable for supported models
-```
-
-**Compatibility:**
-- ✅ Works with: OpenAI's gpt-4o, gpt-4o-mini, and newer models with structured output support
-- ❌ Not supported by: Claude models, older GPT models, local models (Ollama), most third-party providers
-
-When `structured_output` is disabled (default), the application uses traditional JSON mode with manual parsing, which works with all OpenAI-compatible APIs.
+Each subscription's `output.template` selects the HTML look. Built-in options are `"newspaper"` (default, classic broadsheet) and `"economist"` (Economist-style red masthead, single measured column). You can also point it at your own file: `template: "~/my-templates/custom.html"`. Custom templates receive the same context (`newspaper`, `channels`, `language`, `timezone`) and the `to_tz`/`strftime` filters — copy [`newspaper.html`](src/evening_telegram/templates/newspaper.html) as a starting point.
 
 ### Environment Variables
 
@@ -318,6 +311,154 @@ evening-telegram test-schedule --subscription politics_daily
 ```
 
 ## Running as a Service
+
+### Using Docker
+
+The repository ships a `Dockerfile` and `docker-compose.yml` that run the daemon
+as a long-lived container. Config, the SQLite state DB and the Telegram session
+are kept on mounted volumes so they survive rebuilds.
+
+**1. Prepare the data directory and secrets:**
+
+```bash
+mkdir -p data/config data/editions
+cp example.config.yaml data/config/config.yaml   # then edit with your settings
+cp .env.example .env                              # then fill in your secrets
+```
+
+Edit `data/config/config.yaml`. Leave the default paths as-is — inside the
+container they resolve to the mounted volumes:
+- `state.db_path` and `telegram.session_file` under `~/.config/evening-telegram/`
+  → `./data/config`
+- each subscription's `output.html_path` under `~/evening-telegram/`
+  → `./data/editions`
+
+Reference secrets from the environment using the `$VAR:default` syntax, e.g.
+`api_key: $ANTHROPIC_API_KEY`. Compose passes the variables from `.env` through.
+
+> The container runs as UID 1000. If your host user differs, make the bind mounts
+> writable: `sudo chown -R 1000:1000 data`.
+
+**2. Build the image:**
+
+```bash
+docker compose build
+```
+
+**3. Authenticate with Telegram (one time, interactive):**
+
+The first connection needs the verification code Telegram sends you (and your 2FA
+password, if enabled). Run a one-off subscription with a TTY attached; the session
+is then saved to `./data/config` and reused by the daemon:
+
+```bash
+docker compose run --rm evening-telegram run --subscription YOUR_SUBSCRIPTION_NAME
+```
+
+**4. Start the daemon:**
+
+```bash
+docker compose up -d              # start in the background
+docker compose logs -f            # follow logs
+docker compose down               # stop
+```
+
+Any CLI subcommand works by overriding the command, e.g.:
+
+```bash
+docker compose run --rm evening-telegram list-subscriptions
+docker compose run --rm evening-telegram test-schedule -s YOUR_SUBSCRIPTION_NAME
+```
+
+To run without Compose:
+
+```bash
+docker build -t evening-telegram .
+docker run -d --name evening-telegram --restart unless-stopped \
+  --env-file .env \
+  -v "$PWD/data/config:/home/appuser/.config/evening-telegram" \
+  -v "$PWD/data/editions:/home/appuser/evening-telegram" \
+  evening-telegram
+```
+
+#### Complete worked example
+
+Starting from a fresh clone, this runs a single daily digest delivered over
+Telegram.
+
+**1. Lay out the data directory:**
+
+```bash
+mkdir -p data/config data/editions
+```
+
+**2. Write `data/config/config.yaml`** (a minimal single-subscription config —
+secrets stay out of the file and come from the environment):
+
+```yaml
+telegram:
+  api_id: $TELEGRAM_API_ID
+  api_hash: $TELEGRAM_API_HASH
+  phone: "+15551234567"
+  # Leave these default paths: they live on the mounted ./data/config volume.
+  session_file: "~/.config/evening-telegram/telegram.session"
+
+llm:
+  base_url: "https://api.openai.com/v1"
+  api_key: $ANTHROPIC_API_KEY
+  model: "gpt-4o"
+
+subscriptions:
+  world_daily:
+    name: "World News Daily"
+    channels:
+      - "@bbcnews"
+      - "@reuters"
+    schedule:
+      lookback: "24 hours"
+      times:
+        - "08:00"
+    output:
+      newspaper_name: "World Daily"
+      html_path: "~/evening-telegram/world/%Y-%m-%d.html"
+      save_html: true
+      send_telegram: true
+      send_email: false
+      telegram:
+        bot_token: $TELEGRAM_BOT_TOKEN
+        chat_id: 123456789   # your numeric Telegram user ID (from @userinfobot)
+
+state:
+  db_path: "~/.config/evening-telegram/state.db"
+  mode: "since_last"
+```
+
+**3. Write `.env`** with the matching secrets:
+
+```bash
+TELEGRAM_API_ID=12345678
+TELEGRAM_API_HASH=0123456789abcdef0123456789abcdef
+TELEGRAM_BOT_TOKEN=123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11
+ANTHROPIC_API_KEY=sk-...
+TZ=Europe/London
+```
+
+**4. Build, authenticate once (interactive), then start the daemon:**
+
+```bash
+docker compose build
+
+# Enter the Telegram login code (and 2FA password if set) when prompted.
+# This writes telegram.session into ./data/config for reuse.
+docker compose run --rm evening-telegram run --subscription world_daily
+
+# Everything looks good? Launch the scheduler in the background.
+docker compose up -d
+docker compose logs -f
+```
+
+The daemon now wakes at 08:00 (Europe/London) each day, builds the digest, and
+sends it to your Telegram chat. Generated HTML lands in `./data/editions/world/`.
 
 ### Using systemd (Recommended)
 
@@ -414,13 +555,17 @@ All "intelligence" is delegated to the LLM—no local ML models or heavy depende
 ```
 evening-telegram/
 ├── src/evening_telegram/
-│   ├── config/          # Configuration management
-│   ├── telegram/        # Telegram client and fetching
-│   ├── processing/      # Clustering and article generation
-│   ├── llm/            # LLM client and prompts
-│   ├── output/         # HTML, email, Telegram delivery
-│   ├── state/          # SQLite state management
-│   ├── models/         # Data models
+│   ├── config.py       # Configuration models + YAML/env loader
+│   ├── models.py       # Data models + LLM response schemas
+│   ├── llm.py          # LLM client (single complete_json) + token tracking
+│   ├── prompts.py      # Prompt builders (render prompts/*.jinja)
+│   ├── telegram.py     # Telegram read (MTProto) + bot send
+│   ├── pipeline.py     # Filter → cluster → generate → assemble newspaper
+│   ├── delivery.py     # HTML render, email, delivery dispatcher
+│   ├── state.py        # SQLite state management
+│   ├── daemon.py       # Scheduler + daemon orchestration
+│   ├── cli.py          # Click CLI
+│   ├── prompts/        # Jinja prompt templates (edit prompts without touching code)
 │   └── templates/      # Jinja2 HTML templates
 ├── tests/              # Test suite
 └── examples/           # Example configurations
